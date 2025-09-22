@@ -1,0 +1,66 @@
+services:
+  logistic-db:
+    image: postgres:17beta2
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    ports:
+      - "${DB_PORT}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-d", "${DB_NAME}", "-U", "${DB_USER}"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+  logistic-migration:
+    build:
+      context: ./logistic-backend
+      target: migration
+      dockerfile: Dockerfile
+    environment:
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_USER=${DB_USER}
+      - DB_NAME=${DB_NAME}
+      - DB_HOST=${DB_HOST}
+    depends_on:
+      logistic-db:
+        condition: service_healthy
+  logistic-backend:
+    build:
+      context: ./logistic-backend
+      dockerfile: Dockerfile
+    environment:
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_USER=${DB_USER}
+      - DB_NAME=${DB_NAME}
+      - DB_HOST=${DB_HOST}
+    ports:
+      - "${BACKEND_PORT}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/Categories"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+  logistic-frontend:
+    build:
+      context: ./logistic-frontend
+      dockerfile: Dockerfile
+    environment:
+      - VITE_BACKEND_SERVER=${VITE_BACKEND_SERVER}
+    ports: 
+      - "5173:5173"
+    volumes:
+      - ./logistic-frontend/src:/app/src
+      - ./logistic-frontend/public:/app/public
+      - ./logistic-frontend/index.html:/app/index.html
+      - ./logistic-frontend/vite.config.ts:/app/vite.config.ts
+      - ./logistic-frontend/package.json:/app/package.json
+      - ./logistic-frontend/tsconfig.json:/app/tsconfig.json
+      - ./logistic-frontend/tsconfig.app.json:/app/tsconfig.app.json
+      - ./logistic-frontend/tsconfig.node.json:/app/tsconfig.node.json
+      - /app/node_modules
+    depends_on:
+      logistic-backend:
+        condition: service_healthy
